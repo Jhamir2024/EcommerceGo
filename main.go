@@ -36,9 +36,10 @@ func main() {
 	}
 
 	// http.Server con tiempos límite: un cliente lento no puede dejar una
-	// conexión abierta para siempre.
+	// conexión abierta para siempre. Escucha solo en "localhost": el servicio
+	// no queda expuesto a la red (y Windows no pide permiso al firewall).
 	servidor := &http.Server{
-		Addr:              ":" + *puerto,
+		Addr:              "localhost:" + *puerto,
 		Handler:           api.New(t).Rutas(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
