@@ -1,5 +1,10 @@
 package pedidos
 
+import (
+	"fmt"
+	"strings"
+)
+
 // MetodoEnvio es la INTERFAZ del sistema: describe qué debe saber hacer
 // cualquier forma de entregar un pedido, sin decir cómo.
 //
@@ -72,4 +77,31 @@ func (RetiroEnTienda) DiasEntrega() int { return 0 }
 // de la interfaz: el menú las recorre sin saber cuál es cuál.
 func MetodosDisponibles() []MetodoEnvio {
 	return []MetodoEnvio{EnvioEstandar{}, EnvioExpress{}, RetiroEnTienda{}}
+}
+
+// codigosEnvio relaciona el código corto que llega en el JSON ("express") con
+// su implementación. Es un map porque se busca por clave.
+var codigosEnvio = map[string]MetodoEnvio{
+	"estandar": EnvioEstandar{},
+	"express":  EnvioExpress{},
+	"retiro":   RetiroEnTienda{},
+}
+
+// CodigoDe devuelve el código corto de un método ("estandar", "express"...).
+func CodigoDe(m MetodoEnvio) string {
+	for codigo, metodo := range codigosEnvio {
+		if metodo == m { // las implementaciones son structs vacíos: se pueden comparar
+			return codigo
+		}
+	}
+	return ""
+}
+
+// BuscarMetodo convierte el código recibido en su implementación de la interfaz.
+func BuscarMetodo(codigo string) (MetodoEnvio, error) {
+	m, ok := codigosEnvio[strings.ToLower(strings.TrimSpace(codigo))]
+	if !ok {
+		return nil, fmt.Errorf("%w: %q (usa estandar, express o retiro)", ErrEnvioInvalido, codigo)
+	}
+	return m, nil
 }

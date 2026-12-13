@@ -1,147 +1,181 @@
 # Tienda Go · Sistema de Gestión de E-commerce
 
-Proyecto del curso Programación Orientada a Objetos (Go) · UIDE · 2026
-Autor: Jhamir Rivera
-Entrega actual: Aprendizaje Autónomo 2 · Desarrollo del sistema (structs, encapsulación, errores e interfaces)
-Entrega anterior: Aprendizaje Autónomo 1 · Planeación (funciones y paquetes), ver `docs/`.
+Proyecto final del curso Programación Orientada a Objetos (Go) · UIDE
+Evaluación en Contacto con el Docente: Generación de Servicios Web del Sistema
+
+| Dato | Valor |
+|---|---|
+| Autor | Jhamir Rivera Mendoza |
+| Carrera | Ingeniería en Ciberseguridad · UIDE |
+| Modalidad | Individual |
+| Fecha | 13 de diciembre de 2026 |
+| Lenguaje | Go 1.22 o superior (probado con Go 1.26) |
 
 ## Objetivo
 
-Permitir que una tienda en línea pequeña gestione su catálogo de productos, sus clientes, el carrito de compras y los pedidos, con control de stock, métodos de envío y total de ventas, desde un programa escrito en Go.
+Permitir que una tienda en línea pequeña gestione su catálogo de productos, sus clientes, el carrito de compras y los pedidos (con control de stock, métodos de envío y total de ventas) a través de **18 servicios web que reciben y responden JSON**. El sistema atiende a varios clientes al mismo tiempo sin vender stock que no existe.
+
+Es el mismo sistema del Aprendizaje Autónomo 1 (planeación con funciones y paquetes) y del Aprendizaje Autónomo 2 (structs, encapsulación, errores e interfaces). En esta entrega se le agregan la capa web y la concurrencia.
 
 ## Cómo ejecutarlo
 
-Requisito: Go 1.22 o superior.
-
 ```bash
-go build ./...   # comprueba que todo compila
-go test ./...    # ejecuta las pruebas
-go run .         # abre el menú
+go build ./...                 # comprueba que todo compila
+go test ./...                  # ejecuta las 21 pruebas
+go test -race ./...            # las mismas pruebas con el detector de carreras (necesita gcc)
+go run .                       # servidor web en http://localhost:8080
+go run . -consola              # menú de consola del AA1 y AA2
+go run ./cmd/simulador         # (con el servidor encendido) 20 compras simultáneas
 ```
 
-El programa arranca con 3 productos y 1 cliente de ejemplo (Ana Torres, ID 1).
+El sistema arranca con 4 productos y 1 cliente de ejemplo (Ana Torres, ID 1).
+
+Para probar los servicios uno por uno, abre `demo.http` en VS Code con la extensión REST Client y pulsa "Send Request". También se puede usar curl:
+
+```bash
+curl http://localhost:8080/productos
+curl -X POST http://localhost:8080/carritos/1/items -d '{"productoId":2,"cantidad":2}'
+curl -X POST http://localhost:8080/pedidos -d '{"clienteId":1,"envio":"express"}'
+```
+
+## Servicios web
+
+| # | Método y ruta | Qué hace | JSON de entrada | Respuestas |
+|---|---|---|---|---|
+| 1 | `GET /productos` | Ver el catálogo | | 200 |
+| 2 | `POST /productos` | Crear un producto | `{"nombre":"Webcam","precio":30,"stock":4}` | 201 · 400 |
+| 3 | `GET /productos/{id}` | Buscar un producto | | 200 · 400 · 404 |
+| 4 | `PUT /productos/{id}` | Cambiar el precio | `{"precio":27.5}` | 200 · 400 · 404 |
+| 5 | `DELETE /productos/{id}` | Eliminar un producto (y quitarlo de los carritos) | | 204 · 404 |
+| 6 | `GET /clientes` | Ver los clientes | | 200 |
+| 7 | `POST /clientes` | Registrar un cliente | `{"nombre":"Luis","correo":"luis@correo.com"}` | 201 · 400 · 409 |
+| 8 | `GET /clientes/{id}` | Ver un cliente | | 200 · 404 |
+| 9 | `GET /carritos/{cliente}` | Ver el carrito | | 200 · 404 |
+| 10 | `POST /carritos/{cliente}/items` | Agregar al carrito | `{"productoId":2,"cantidad":2}` | 200 · 400 · 404 · 409 |
+| 11 | `DELETE /carritos/{cliente}/items/{producto}` | Quitar del carrito | | 200 · 404 |
+| 12 | `GET /envios?subtotal=40` | Costo de cada método de envío | | 200 · 400 |
+| 13 | `POST /pedidos` | Confirmar la compra | `{"clienteId":1,"envio":"express"}` | 201 · 400 · 404 · 409 |
+| 14 | `GET /pedidos?estado=confirmado` | Historial (filtro opcional) | | 200 · 400 |
+| 15 | `GET /pedidos/{id}` | Ver un pedido | | 200 · 404 |
+| 16 | `PUT /pedidos/{id}/cancelar` | Cancelar y devolver el stock | | 200 · 404 · 409 |
+| 17 | `GET /resumen` | Ventas: total, pedidos y unidades por producto | | 200 |
+| 18 | `GET /` | Índice con la lista de servicios | | 200 |
+
+Significado de los códigos: **400** = datos inválidos, **404** = no existe, **409** = choca con el estado actual (sin stock, correo repetido, carrito vacío, pedido ya cancelado). Todo error llega como `{"error": "mensaje"}`.
+
+Ejemplo de respuesta de `POST /pedidos`:
+
+```json
+{
+  "id": 1,
+  "clienteId": 2,
+  "cliente": "Luis Paz",
+  "lineas": [
+    { "nombre": "Mouse inalambrico", "precio": 12.5, "cantidad": 2, "subtotal": 25 }
+  ],
+  "envio": { "codigo": "express", "nombre": "Express", "costo": 6, "diasEntrega": 1 },
+  "subtotal": 25,
+  "total": 31,
+  "estado": "confirmado"
+}
+```
+
+### ¿Por qué estos servicios?
+
+Cada servicio corresponde a una de las 13 funcionalidades planificadas en el AA1. Así el sistema web hace lo mismo que el menú de consola, ni más ni menos. Se agregaron cuatro servicios más:
+- `GET /clientes/{id}` y `GET /pedidos/{id}`, porque una API necesita consultar un recurso individual.
+- `GET /envios`, para mostrar la interfaz `MetodoEnvio` en acción: el mismo subtotal da un costo distinto según el método.
+- `GET /resumen`, que reúne las cifras de ventas en una sola lectura.
+
+No se expusieron funciones internas como `Pedido.cancelar()`, para que ninguna solicitud pueda dejar el stock incoherente.
 
 ## Estructura
 
 ```
-EcommerceGo/                   módulo: ecommercego
-├── main.go                    struct Tienda + menú (solo pide datos y muestra resultados)
-├── productos/productos.go     struct Producto y struct Catalogo
-├── clientes/clientes.go       struct Cliente y struct Registro
-├── carrito/carrito.go         struct Item y struct Carrito
-├── pedidos/envio.go           interfaz MetodoEnvio y sus 3 implementaciones
-├── pedidos/pedidos.go         struct Linea, struct Pedido y struct Gestor
-├── entrada/entrada.go         lectura del teclado
-├── pruebas (_test.go)                pruebas de validaciones, errores e interfaz
-└── docs/                      documentos del AA1 y AA2
+EcommerceGo/                     módulo: ecommercego
+├── main.go                      arranque: servidor web o menú (-consola)
+├── consola.go                   menú de consola (usa la misma Tienda)
+├── api/api.go                   18 servicios web (net/http)
+├── api/json.go                  lectura y escritura de JSON, errores → códigos HTTP, registro
+├── tienda/tienda.go             struct Tienda con sync.Mutex (estado compartido)
+├── tienda/vistas.go             copias con etiquetas json para responder
+├── productos/                   struct Producto y Catalogo
+├── clientes/                    struct Cliente y Registro
+├── carrito/                     struct Item y Carrito
+├── pedidos/                     Pedido, Linea, Gestor e interfaz MetodoEnvio
+├── entrada/                     lectura del teclado (menú)
+├── cmd/simulador/               compras simultáneas con goroutines
+├── demo.http                    demostración de todos los servicios (REST Client)
+├── *_test.go                    pruebas unitarias, de servicios, aceptación y concurrencia
+└── docs/                        AA1, AA2, informe final y diagrama de clases
 ```
 
-## Del AA1 al AA2: de funciones sueltas a structs con métodos
+## Integración de las 4 unidades
 
-| Funcionalidad (AA1) | Función en el AA1 | Ahora en el AA2 |
+| Unidad | Tema | Dónde se ve en el proyecto |
 |---|---|---|
-| 1 Agregar producto | `productos.AgregarProducto` | `Catalogo.Agregar` → usa `NewProducto` |
-| 2 Ver catálogo | `productos.ListarProductos` | `Catalogo.Listar` + `Producto.String` |
-| 3 Buscar producto | `productos.BuscarProducto` | `Catalogo.Buscar` |
-| 4 Cambiar precio | `productos.ActualizarPrecio` | `Producto.SetPrecio` (valida) |
-| 5 Eliminar producto | `productos.EliminarProducto` | `Catalogo.Eliminar` |
-| 6 Registrar cliente | `clientes.RegistrarCliente` | `Registro.Registrar` → usa `NewCliente` |
-| 7 Ver clientes | `clientes.ListarClientes` | `Registro.Listar` |
-| 8 Agregar al carrito | `carrito.AgregarAlCarrito` | `Carrito.Agregar` |
-| 9 Ver carrito | `carrito.VerCarrito` | `Carrito.Items` + `Carrito.Subtotal` |
-| 10 Quitar del carrito | `carrito.QuitarDelCarrito` | `Carrito.Quitar` |
-| 11 Confirmar pedido | `pedidos.ConfirmarPedido` | `Gestor.Confirmar(carrito, MetodoEnvio)` |
-| 12 Ver pedidos | `pedidos.ListarPedidos` | `Gestor.Listar` + `Gestor.TotalVendido` |
-| 13 Cancelar pedido | `pedidos.CancelarPedido` | `Gestor.Cancelar` |
+| 1 | Fundamentos, funciones y paquetes | 7 paquetes con responsabilidades separadas; funciones con varios retornos `(valor, error)`; maps y slices |
+| 2 | Structs, métodos y encapsulación | `Producto`, `Cliente`, `Carrito`, `Pedido`, `Tienda`; campos privados con getters y setters que validan; receptores de valor y de puntero |
+| 3 | Errores e interfaces | Errores base con `errors.Is` y `%w`, traducidos a 400/404/409; interfaz `MetodoEnvio` con 3 implementaciones; `fmt.Stringer` |
+| 4 | Concurrencia y servicios web | `net/http` y `encoding/json`; `sync.Mutex` en `Tienda`; goroutines, `WaitGroup` y canales en el simulador y las pruebas; `go test -race` limpio |
 
-Las 13 funcionalidades del AA1 funcionan, y se agregó la elección del método de envío.
+## Diagrama de clases
 
-## Decisiones de diseño
+![Diagrama de clases](docs/diagrama_clases.png)
 
-### 1. ¿Por qué estas entidades?
+## Decisiones técnicas
 
-- Producto, Cliente, Pedido: son los sustantivos del negocio; cada uno tiene datos y reglas propias (un producto no puede tener precio negativo, un cliente necesita un correo válido, un pedido no se cancela dos veces).
-- Carrito e Item: el carrito existe antes del pedido y cambia mucho; separarlo evita pedidos "a medio armar".
-- Linea (de pedido) es distinta de Item (de carrito): la línea copia el nombre y el precio al momento de comprar. Si mañana el producto sube de precio, el pedido histórico no cambia.
-- Catalogo, Registro, Gestor son los "dueños" de cada colección. En el AA1 eran maps sueltos a nivel de paquete; ahora son campos de un struct, y `Tienda` los agrupa. Así se pueden crear tiendas independientes (por ejemplo, en las pruebas).
+1. **Un paquete por responsabilidad.** `api` solo traduce HTTP ↔ JSON, `tienda` coordina y protege el estado, y los paquetes del AA2 (`productos`, `clientes`, `carrito`, `pedidos`) guardan las reglas del negocio. Así el menú de consola y la web usan la misma lógica, y las reglas se prueban sin servidor.
+2. **Un solo `sync.Mutex` en `Tienda`.** Todas las operaciones públicas toman el candado y lo sueltan con `defer`. Se descartó un candado por producto: una compra toca varios productos, el carrito y el historial a la vez, y con varios candados habría riesgo de *deadlock* si dos compras los toman en distinto orden. Para una tienda pequeña, un candado es simple y suficientemente rápido (cada operación dura microsegundos).
+3. **Revisar y descontar el stock dentro del mismo `Lock`.** Es la sección crítica: si otra compra pudiera colarse entre "hay stock" y "descontar", se venderían unidades que no existen.
+4. **Vistas en lugar de punteros.** `Tienda` devuelve copias (`ProductoVista`, `PedidoVista`...) y nunca el `*Producto` interno, para que nadie lea o modifique datos fuera del candado. Además, `encoding/json` solo ve campos exportados: las vistas tienen campos en mayúscula y etiquetas `json:"..."`, y las entidades conservan su encapsulación.
+5. **Errores con nombre traducidos a HTTP.** Las reglas devuelven errores base (`ErrSinStock`, `ErrNoExiste`...) y `codigoHTTP` los convierte con `errors.Is`. Las reglas no saben nada de HTTP.
+6. **La interfaz `MetodoEnvio` se mantiene.** El JSON trae un código (`"express"`) y `BuscarMetodo` lo convierte en la implementación. Para agregar un envío nuevo basta con un struct más y una línea en el map.
+7. **Validación estricta del JSON.** `DisallowUnknownFields` rechaza campos mal escritos (`"precioo"`), que si no se ignorarían en silencio. `MaxBytesReader` limita el cuerpo a 1 MB, y el servidor tiene tiempos límite.
+8. **Sin paquetes de terceros.** Solo la biblioteca estándar: `net/http`, `encoding/json`, `sync`, `errors`, `fmt`, `strconv`, `strings`, `sort`, `math`, `time`, `flag`, `log`, `bufio`, `os` y `testing`.
 
-### 2. Receptor de valor o puntero
+## Pruebas
 
-| Receptor | Cuándo | Ejemplos |
+Comando: `go test -race ./...` → 21 pruebas, todas correctas y sin carreras de datos.
+
+| Tipo | Archivo | Qué comprueba |
 |---|---|---|
-| Valor `(p Producto)` | El método solo lee; trabajar con una copia no afecta | `Nombre()`, `Precio()`, `HayStock()`, `String()`, `Costo()` |
-| Puntero `(p *Producto)` | El método modifica el original | `SetPrecio()`, `DescontarStock()`, `Carrito.Agregar()`, `Catalogo.Eliminar()` |
+| Unitarias | `productos/productos_test.go`, `pedidos/pedidos_test.go` | Validaciones de los constructores y setters, stock, polimorfismo del envío, confirmar en dos pasadas |
+| Unitarias de la tienda | `tienda/tienda_test.go` | Flujo de compra, cancelar devuelve el stock, las vistas son copias, 9 errores de reglas con `errors.Is` |
+| De servicios | `api/api_test.go` (`TestServicios`) | 38 solicitudes con `httptest`: cada servicio con su código esperado, casos buenos y malos, el formato `{"error"}` y las listas vacías como `[]` |
+| De aceptación | `api/api_test.go` | 1) un cliente se registra, compra y consulta su pedido; 2) el pedido conserva el precio histórico; 3) cancelar libera el stock para otro cliente |
+| De concurrencia | `tienda/tienda_test.go`, `api/api_test.go` | 50 compradores confirman a la vez con stock 10 (se venden exactamente 10); 30 solicitudes HTTP simultáneas con stock 5; 300 lecturas y escrituras mezcladas sin perder registros |
 
-Los constructores devuelven punteros (`*Producto`) porque el catálogo, el carrito y el pedido deben compartir el mismo producto: cuando se vende, todos ven el stock actualizado. Si se guardaran copias, cada uno tendría un stock distinto.
+Cobertura: `api` 84 %, `tienda` 77 %.
 
-### 3. Slice o map
+Demostración en vivo: con `go run .` y `go run ./cmd/simulador`, 20 compradores confirman a la vez el teclado (stock 5): **5 ventas, 15 respuestas 409, stock final 0**.
 
-| Estructura | Dónde | Por qué |
+## Errores encontrados y cómo se corrigieron
+
+| Error | Cómo se detectó | Corrección |
 |---|---|---|
-| `map[int]*Producto` | `Catalogo` | La operación más usada es buscar por ID (carrito, pedidos, menú). |
-| `map[int]*Cliente` | `Registro` | Igual: se busca por ID al armar carritos. |
-| `map[int]*Carrito` | `Tienda` | Un carrito por cliente, se accede por el ID del cliente. |
-| `[]Item` | `Carrito` | Importa el orden en que se agregaron, y son pocas líneas. |
-| `[]Linea` | `Pedido` | El detalle se muestra en orden. |
-| `[]*Pedido` | `Gestor` | Historial cronológico; siempre se listan todos. |
+| Sin el `Mutex` se venden unidades de más | Experimento: se quitó el `Lock` de `ConfirmarPedido` a propósito. La prueba vendió **11 monitores con stock 10** y `go test -race` mostró `WARNING: DATA RACE` | Revisar y descontar el stock dentro del mismo `Lock` (el candado se volvió a poner) |
+| Un producto eliminado seguía en los carritos y se podía comprar | Revisando el flujo "eliminar producto y luego confirmar" | `EliminarProducto` también lo quita de todos los carritos; lo comprueba `TestEliminarProductoLoQuitaDeLosCarritos` |
+| La primera prueba de concurrencia fallaba con "carrito vacío" | Al llegar el stock a 0, los compradores ya no podían ni agregar al carrito, y la prueba no medía la carrera de la confirmación | Se separó la preparación (llenar los carritos) de la carrera: un canal hace de "línea de salida" y todos confirman a la vez |
+| `go vet` marcó "using resp before checking for errors" en una prueba | `go vet ./...` | Revisar el error de `http.Get` antes de usar la respuesta |
 
-Como los maps no tienen orden fijo, `Listar()` los pasa a un slice y los ordena por ID.
+Riesgos previstos al diseñar (cubiertos por las pruebas):
+- `encoding/json` no ve campos privados, así que un `*Producto` saldría como `{}`. Por eso existen las vistas.
+- Un slice nil se convierte en `null`. Las listas se inician con `[]T{}`, y `TestListasVaciasSonArreglos` lo comprueba.
+- Un campo mal escrito (`"precioo"`) se ignoraría en silencio. `DisallowUnknownFields` responde 400.
+- Con `float64`, `0.1 + 0.2` da `0.30000000000000004`. Las vistas redondean a 2 decimales.
 
-### 4. Encapsulación
+## Limitaciones
 
-- Todos los campos de los structs están en minúscula (no exportados): desde `main` no se puede escribir `p.precio = -5`.
-- Se leen con getters al estilo Go (`Precio()`, no `GetPrecio()`).
-- Se cambian con setters que usan receptor puntero y validan (`SetPrecio`, `SetNombre`, `SetCorreo`). Si el valor no es válido, devuelven un error y el dato no cambia.
-- `Carrito.Items()`, `Pedido.Lineas()` y `Gestor.Listar()` devuelven copias del slice, para que nadie modifique la colección por fuera de los métodos.
-- `Pedido.cancelar()` es interno: solo `Gestor.Cancelar` puede cancelar, así el stock y el historial siempre quedan coherentes.
+- **Los datos viven en memoria**: al apagar el servidor se pierden. El siguiente paso sería una base de datos (por ejemplo, SQLite o PostgreSQL) detrás de la misma `Tienda`.
+- **Un solo candado** pone en fila todas las operaciones. Con miles de usuarios convendría `sync.RWMutex` (lecturas en paralelo) o candados por producto con un orden fijo.
+- **Sin autenticación**: cualquiera puede cambiar precios o cancelar pedidos. Haría falta login, roles (administrador o cliente) y HTTPS.
+- **El carrito no reserva stock**: dos clientes pueden tener el último producto en su carrito, y solo el primero que confirma lo compra (el otro recibe 409).
+- **Los montos usan `float64`.** En un sistema real se usarían centavos enteros para evitar errores de redondeo.
+- **La validación del correo es simple** (revisa la `@` y el punto, sin espacios).
 
-### 5. Manejo de errores
+## Entregas anteriores
 
-- Toda función que puede fallar devuelve `error` como último valor, y quien la llama lo revisa (en el menú, `mostrarResultado`).
-- Cada paquete declara errores base (`ErrNoExiste`, `ErrPrecio`, `ErrSinStock`, `ErrCarritoVacio`…) que se pueden comparar con `errors.Is`.
-- Con `fmt.Errorf("%w: ...")` se agrega detalle sin perder el error base: el usuario ve "no hay stock suficiente: solo hay 5 de Teclado mecanico" y el código sigue reconociendo `ErrSinStock`.
-- `Gestor.Confirmar` valida en dos pasadas (primero revisa el stock de todo, después descuenta) para no dejar productos descontados si uno falla.
-
-### 6. Interfaz: `MetodoEnvio`
-
-```go
-type MetodoEnvio interface {
-    Nombre() string
-    Costo(subtotal float64) float64
-    DiasEntrega() int
-}
-```
-
-| Implementación | Costo | Entrega |
-|---|---|---|
-| `EnvioEstandar` | Gratis desde $50; si no, $3.50 (regla del AA1) | 3 días |
-| `EnvioExpress` | $6.00 fijo | 1 día |
-| `RetiroEnTienda` | $0 | mismo día |
-
-`Pedido` guarda un `MetodoEnvio` y solo llama a `Costo()`: no sabe cuál es. Eso es polimorfismo. Para agregar un envío nuevo basta con crear otro struct con esos tres métodos; `Pedido` y `Gestor` no cambian.
-
-También `Producto`, `Cliente` y `Pedido` implementan la interfaz estándar `fmt.Stringer` (método `String()`), por eso `fmt.Println(p)` imprime un texto legible.
-
-## Paquetes externos
-
-No se usan paquetes de terceros: solo la biblioteca estándar (`fmt`, `errors`, `strings`, `strconv`, `sort`, `bufio`, `os`, `testing`).
-
-## Próxima etapa (ECD)
-
-Cada funcionalidad se expondrá como servicio web con JSON (`net/http`), protegido con `sync.Mutex`, con más pruebas.
-
-| # | Funcionalidad | Servicio previsto |
-|---|---|---|
-| 1 | Agregar producto | `POST /productos` |
-| 2 | Ver catálogo | `GET /productos` |
-| 3 | Buscar producto | `GET /productos/{id}` |
-| 4 | Cambiar precio | `PUT /productos/{id}` |
-| 5 | Eliminar producto | `DELETE /productos/{id}` |
-| 6 | Registrar cliente | `POST /clientes` |
-| 7 | Ver clientes | `GET /clientes` |
-| 8 | Agregar al carrito | `POST /carrito/{cliente}` |
-| 9 | Ver carrito | `GET /carrito/{cliente}` |
-| 10 | Quitar del carrito | `DELETE /carrito/{cliente}/{producto}` |
-| 11 | Confirmar pedido | `POST /pedidos` |
-| 12 | Ver pedidos y total vendido | `GET /pedidos` |
-| 13 | Cancelar pedido | `PUT /pedidos/{id}/cancelar` |
+- AA1 · Planeación (funciones y paquetes): `docs/AA1_Planeacion_TiendaGo.pdf`
+- AA2 · Desarrollo con structs, encapsulación, errores e interfaces: commit `7ea3d92`
+- Práctica de la semana 1: `practicas/semana01/`

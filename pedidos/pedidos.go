@@ -13,10 +13,11 @@ import (
 
 // Errores del paquete.
 var (
-	ErrNoExiste     = errors.New("el pedido no existe")
-	ErrCarritoVacio = errors.New("el carrito esta vacio")
-	ErrSinEnvio     = errors.New("debe elegir un metodo de envio")
-	ErrYaCancelado  = errors.New("el pedido ya estaba cancelado")
+	ErrNoExiste      = errors.New("el pedido no existe")
+	ErrCarritoVacio  = errors.New("el carrito esta vacio")
+	ErrSinEnvio      = errors.New("debe elegir un metodo de envio")
+	ErrYaCancelado   = errors.New("el pedido ya estaba cancelado")
+	ErrEnvioInvalido = errors.New("el metodo de envio no existe")
 )
 
 // Estado es un tipo propio (y no un string suelto) para que solo se usen los

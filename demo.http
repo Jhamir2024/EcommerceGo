@@ -1,0 +1,133 @@
+### Demostración de los servicios web de Tienda Go
+### 1) En una terminal:  go run .
+### 2) En VS Code (extensión REST Client): clic en "Send Request" sobre cada solicitud.
+### Se ejecutan en orden, de arriba hacia abajo.
+
+@url = http://localhost:8080
+
+### 0. Índice: lista de todos los servicios
+GET {{url}}/
+
+### ================= PRODUCTOS =================
+
+### 1. Ver el catálogo
+GET {{url}}/productos
+
+### 2. Crear un producto
+POST {{url}}/productos
+Content-Type: application/json
+
+{"nombre": "Webcam HD", "precio": 30, "stock": 4}
+
+### 3. Buscar un producto por ID
+GET {{url}}/productos/5
+
+### 4. Cambiar el precio
+PUT {{url}}/productos/5
+Content-Type: application/json
+
+{"precio": 27.50}
+
+### 4b. Error: precio inválido (400)
+PUT {{url}}/productos/5
+Content-Type: application/json
+
+{"precio": -10}
+
+### 5. Eliminar el producto
+DELETE {{url}}/productos/5
+
+### 5b. Error: ya no existe (404)
+GET {{url}}/productos/5
+
+### ================= CLIENTES =================
+
+### 6. Registrar un cliente
+POST {{url}}/clientes
+Content-Type: application/json
+
+{"nombre": "Luis Paz", "correo": "luis@correo.com"}
+
+### 6b. Error: correo repetido (409)
+POST {{url}}/clientes
+Content-Type: application/json
+
+{"nombre": "Otro Luis", "correo": "LUIS@correo.com"}
+
+### 7. Ver todos los clientes
+GET {{url}}/clientes
+
+### 8. Ver un cliente
+GET {{url}}/clientes/2
+
+### ================= CARRITO =================
+
+### 9. Agregar al carrito: 2 mouse
+POST {{url}}/carritos/2/items
+Content-Type: application/json
+
+{"productoId": 2, "cantidad": 2}
+
+### 9b. Agregar 1 teclado
+POST {{url}}/carritos/2/items
+Content-Type: application/json
+
+{"productoId": 3, "cantidad": 1}
+
+### 9c. Error: más unidades que el stock (409)
+POST {{url}}/carritos/2/items
+Content-Type: application/json
+
+{"productoId": 4, "cantidad": 50}
+
+### 10. Ver el carrito
+GET {{url}}/carritos/2
+
+### 11. Quitar el teclado del carrito
+DELETE {{url}}/carritos/2/items/3
+
+### ================= ENVÍOS (interfaz MetodoEnvio) =================
+
+### 12. Costo de cada envío para un subtotal de $25 (polimorfismo)
+GET {{url}}/envios?subtotal=25
+
+### 12b. Con $60 el envío estándar es gratis
+GET {{url}}/envios?subtotal=60
+
+### ================= PEDIDOS =================
+
+### 13. Confirmar la compra con envío express
+POST {{url}}/pedidos
+Content-Type: application/json
+
+{"clienteId": 2, "envio": "express"}
+
+### 13b. Error: el carrito quedó vacío (409)
+POST {{url}}/pedidos
+Content-Type: application/json
+
+{"clienteId": 2, "envio": "express"}
+
+### 13c. Error: método de envío que no existe (400)
+POST {{url}}/pedidos
+Content-Type: application/json
+
+{"clienteId": 1, "envio": "dron"}
+
+### 14. Ver el pedido
+GET {{url}}/pedidos/1
+
+### 15. Historial de pedidos
+GET {{url}}/pedidos
+
+### 16. Cancelar el pedido (devuelve el stock)
+PUT {{url}}/pedidos/1/cancelar
+
+### 16b. Error: ya estaba cancelado (409)
+PUT {{url}}/pedidos/1/cancelar
+
+### 17. Solo los pedidos cancelados
+GET {{url}}/pedidos?estado=cancelado
+
+### 18. Resumen de ventas
+GET {{url}}/resumen
