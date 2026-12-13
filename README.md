@@ -107,7 +107,7 @@ EcommerceGo/                     módulo: ecommercego
 ├── cmd/simulador/               compras simultáneas con goroutines
 ├── demo.http                    demostración de todos los servicios (REST Client)
 ├── *_test.go                    pruebas unitarias, de servicios, aceptación y concurrencia
-└── docs/                        AA1, AA2, informe final y diagrama de clases
+└── docs/                        AA1, informe final (ECD_Informe_TiendaGo.pdf) y diagrama de clases
 ```
 
 ## Integración de las 4 unidades
